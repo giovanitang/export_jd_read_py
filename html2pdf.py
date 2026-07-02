@@ -7,10 +7,27 @@ Data_Folder = "./output"
 
 # pdfkit需要安装wkhtmltopdf
 config = pdfkit.configuration(
-    wkhtmltopdf="D:/Program Files/wkhtmltopdf/bin/wkhtmltopdf.exe"
+    wkhtmltopdf="c:/Program Files/wkhtmltopdf/bin/wkhtmltopdf.exe"
 )
+
+# wkhtmltopdf 匹配不到 CSS 里的 "song"、"楷体_GB2312" 等字体名时，会回退到字形不全的
+# 字体，导致部分汉字变成豆腐块/乱码。这里用一份兜底样式表，把正文字体强制成系统一定
+# 存在且字形完整的中文字体，覆盖原 CSS 的 font-family。
+FONT_FIX_CSS = os.path.join(Data_Folder, "_font_fix.css")
+if not os.path.exists(FONT_FIX_CSS):
+    os.makedirs(Data_Folder, exist_ok=True)
+    with open(FONT_FIX_CSS, "w", encoding="utf-8") as _f:
+        _f.write(
+            "* { font-family: 'Microsoft YaHei', 'SimSun', sans-serif !important; }\n"
+        )
+
 # 添加 wkhtmltopdf 配置选项
-options = {"enable-local-file-access": None}  # 允许访问本地文件
+options = {
+    "enable-local-file-access": None,  # 允许访问本地文件
+    "encoding": "utf-8",  # 显式指定编码，避免编码类乱码
+    "user-style-sheet": FONT_FIX_CSS,  # 兜底字体，避免缺字导致的乱码
+    "load-error-handling": "ignore",  # 单个资源加载失败不中断
+}
 
 
 # TODO 目录根据导出json设置目录

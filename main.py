@@ -11,7 +11,7 @@ COOKIE_FILE = "cookies.json"
 Data_Folder = "./output"
 
 # 需要下载电子书的id列表
-Download_Book_List = [30601783]
+Download_Book_List = [30968300]
 
 
 def save_session(driver, file_path):
@@ -237,7 +237,19 @@ def main():
 
     options = webdriver.ChromeOptions()
     options.add_argument("--start-maximized")  # 最大化窗口
+    # 反自动化检测：去掉 Selenium 明显的特征，否则阅读器可能提示"无法阅读"
+    options.add_argument("--disable-blink-features=AutomationControlled")
+    options.add_experimental_option("excludeSwitches", ["enable-automation"])
+    options.add_experimental_option("useAutomationExtension", False)
     driver = webdriver.Chrome(options=options)
+
+    # 在每个页面加载前把 navigator.webdriver 改成 undefined，隐藏自动化痕迹
+    driver.execute_cdp_cmd(
+        "Page.addScriptToEvaluateOnNewDocument",
+        {
+            "source": "Object.defineProperty(navigator, 'webdriver', {get: () => undefined});"
+        },
+    )
 
     try:
         if checkLoginData():

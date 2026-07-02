@@ -1,9 +1,37 @@
 import requests
+from requests.adapters import HTTPAdapter
+from urllib3.util.retry import Retry
 import os
 import re
 import json
 
 Data_Folder = "./output"
+
+# 京东图片服务器有防盗链，需要带上浏览器 UA 和 Referer，否则部分图片会下载失败
+REQUEST_HEADERS = {
+    "User-Agent": (
+        "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
+        "(KHTML, like Gecko) Chrome/149.0.0.0 Safari/537.36"
+    ),
+    "Referer": "https://e-m.jd.com/",
+}
+REQUEST_TIMEOUT = 30  # 秒
+
+
+def buildSession():
+    """构建带自动重试和连接复用的 Session，缓解 CDN 偶发断开导致的下载失败"""
+    session = requests.Session()
+    retry = Retry(
+        total=5,
+        backoff_factor=1,  # 重试间隔 1s、2s、4s...
+        status_forcelist=[429, 500, 502, 503, 504],
+        allowed_methods=["GET"],
+    )
+    adapter = HTTPAdapter(max_retries=retry, pool_maxsize=20)
+    session.mount("https://", adapter)
+    session.mount("http://", adapter)
+    session.headers.update(REQUEST_HEADERS)
+    return session
 
 
 def getHtmlAsset(folder, filename, filePath, info, checkSet: set):
@@ -79,6 +107,7 @@ def downloadAsset():
     print(f"total: {total}")
     errorArray = []
     index = 0
+    session = buildSession()
 
     try:
         for it in jsonArray:
@@ -88,15 +117,15 @@ def downloadAsset():
                 dir_path = os.path.dirname(path)
                 if not os.path.exists(dir_path):
                     os.makedirs(dir_path)
-                response = requests.get(url)
+                response = session.get(url, timeout=REQUEST_TIMEOUT)
                 if not response.ok:
-                    raise IOError("下载失败")
+                    raise IOError(f"HTTP {response.status_code}")
                 with open(path, "wb") as file:
                     file.write(response.content)
                 print(f"{index+1}/{total} 下载成功:{path}")
             except Exception as e:
                 errorArray.append(it)
-                print(f"{index+1}/{total} 下载失败:{path} url:{url}")
+                print(f"{index+1}/{total} 下载失败:{path} url:{url} 原因:{e}")
             index += 1
 
     finally:
